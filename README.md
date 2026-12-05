@@ -1,159 +1,571 @@
 # IOT Smart Store
 
+A Raspberry Pi-based IoT Smart Store application built using PHP, Slim MVC, Python, MQTT, and MariaDB. The project combines RFID self-checkout, barcode scanning, customer accounts, loyalty points, purchase history, and refrigerator monitoring into one web-based platform.
 
-A lightweight MVC web application starter template built on top of the Slim PHP microframework. Ideal for projects that require Slim's simplicity without sacrificing the benefits of a clean MVC architecture.
-PHP / Slim MVC IoT store running on Raspberry Pi with Bootstrap.
+## 1. Project Overview
 
-The included functionality is **self-checkout**, barcode and batch RFID input, a shopping cart, simulated payment, customer registration and password login, membership numbers, loyalty points and a customer purchase-report portal. Customers can filter receipts and spending by date, search past purchases by item, view each purchase price and compare prices over time. The existing **fridge dashboard** remains available.
+The IOT Smart Store is designed to simplify the shopping experience through RFID technology and connected IoT devices.
 
-**Not included:** Product management, inventory management interface, notification module, or language translation. Those features are assigned separately.
+The Raspberry Pi acts as the central server, hosting the web application, database, MQTT broker, and Python scripts responsible for communicating with physical hardware.
 
-## Setup
+The application includes:
 
-See [PHASE3_SETUP_README.md](PHASE3_SETUP_README.md) for installation, file locations, database changes and scanner configuration.
+- **RFID Self-Checkout:** Scan multiple RFID-tagged products and automatically add them to a shopping cart.
+- **Barcode Scanning:** Scan products using a USB barcode reader and UPC codes.
+- **Shopping Cart:** View scanned products, quantities, prices, and automatically updated totals. Customers can remove items.
+- **Simulated Payment:** Review the shopping cart, confirm purchases, and simulate payment.
+- **Customer Registration:** Create customer accounts and securely log in using passwords.
+- **Membership System:** Assign membership numbers and accumulate loyalty points.
+- **Customer Purchase Portal:** View previous purchases, filter receipts by date, search purchased items, review individual purchase prices, and compare prices over time.
+- **Refrigerator Monitoring:** Monitor refrigerator temperatures and humidity through the existing IoT dashboard.
 
-Quick start:
+**Features not included in this project:** Product management, inventory management interface, notification module, and language translation. These features are assigned separately.
 
-```bash
-cd /home/tico1/Music/iot-project-main
-composer install
-export CHECKOUT_SCAN_KEY='YOUR_LONG_RANDOM_SCANNER_SECRET'
-php -S localhost:8080 -t public
-```
+## 2. Hardware Requirements
 
-Visit `http://localhost:8080/checkout`.
-
-The source code uses root-based web routes with no `/iot-project-main` URL prefix. Keep your existing private `config/env.php` and `scripts/fridge_iot/.env` after updating your project. Neither file is included in the ZIP.
-
-## Project pages
-
-| Route | Page |
+| Hardware | Purpose |
 |---|---|
-| `/checkout` | Self-checkout cart and scanners |
-| `/checkout/confirm` | Review, membership and simulated payment |
-| `/adding` | Customer registration |
-| `/login` | Customer login |
-| `/account` | Membership number, points, filtered receipts, spending totals and item price history |
-| `/fridge-dashboard` | Existing fridge monitor |
+| Raspberry Pi | Hosts the web application, database, MQTT broker, and Python controllers. |
+| ESP32 | Collects refrigerator sensor readings and communicates with the MQTT broker. |
+| DHT11 Sensors (2) | Measure temperature and humidity in both refrigerators. |
+| Bluetooth Refrigerator Sensor | Provides additional refrigerator monitoring data. |
+| Chafon CF600 UHF RFID Reader | Reads RFID tags attached to products during checkout and product registration. |
+| Passive RFID Tags | Store unique EPC identifiers used to identify individual products. |
+| USB Barcode Scanner | Reads product UPC barcodes. |
+| Cooling Fan | Provides refrigerator cooling assistance through Raspberry Pi GPIO control. |
 
-**```NOTE:```** You can always clone this repository. However, if you do, you need to remove the ```.git``` ***hidden*** directory before you copy this template over to ```htdocs```
+### Hardware Connections
 
-## How Do I Configure My Database Connection?
+**ESP32 – Refrigerator Monitoring**
 
-Follow the outlined instructions in [config/env.example.php](config/env.example.php)
+| Component | ESP32 GPIO |
+|---|---|
+| Refrigerator 1 DHT11 | GPIO 14 |
+| Refrigerator 2 DHT11 | GPIO 27 |
 
-* Change the value of the `database` variable to reflect the name of the database to be used by your slim app.
-* You may also want to change the connection credentials in that file.
+One ESP32 handles both refrigerators and publishes their sensor readings independently.
 
-## How do I Use Composer with Wampoon?
+**Raspberry Pi – Cooling Fan**
 
-To install or update your project dependencies deployed on Wampoon, use the `composer.bat` script as follows:
+| Component | Raspberry Pi GPIO |
+|---|---|
+| Motor Enable | GPIO 22 |
+| Motor IN1 | GPIO 27 |
+| Motor IN2 | GPIO 17 |
 
-| Action                | Command                            | Description                                                                     |
-| --------------------- | ---------------------------------- | ------------------------------------------------------------------------------- |
-| Install dependencies  | `./composer.bat install`           | Installs packages listed in `composer.json` and creates the `vendor` directory. |
-| Update dependencies   | `./composer.bat update`            | Refreshes all packages to the latest versions allowed by `composer.json`.       |
-| Add a package         | `./composer.bat require [package]` | Installs a new package and adds it to `composer.json`.                          |
-| Regenerate autoloader | `./composer.bat dump-autoload -o`  | Rebuilds the optimized autoloader after adding or removing classes.             |
+The fan is controlled by the Raspberry Pi through the motor driver.
 
+**RFID Reader**
 
-## On Using Environment Variables
+The Chafon CF600 connects to the Raspberry Pi through USB serial communication. The Python scanner communicates with the reader through its serial port (commonly `/dev/ttyUSB0`).
 
-Sensitive information used in app such as your database credentials, API key, etc. MUST not be pushed into your Git repo.
+Actual port assignments may vary depending on connected USB devices.
 
-Do not use `.env` files for storing environment specific application settings/configurations. Dotenv [is not meant to be used in production](https://github.com/vlucas/phpdotenv/issues/76#issuecomment-87252126)
+## 3. Software and Technologies
 
-Just Google: "DB_PASSWORD" filetype:env
-Alternatively, you can visit the following link: [Google env search](https://www.google.ch/search?q=%22DB_PASSWORD%22+filetype:env)
+| Technology | Purpose |
+|---|---|
+| PHP 8+ | Backend application logic. |
+| Slim PHP 4 | Lightweight web framework and routing. |
+| MVC Architecture | Separates controllers, models, and views. |
+| HTML5 | Webpage structure. |
+| Bootstrap | Responsive user interface and styling. |
+| JavaScript | Asynchronous requests and automatic checkout updates. |
+| Python 3 | RFID communication and refrigerator monitoring. |
+| MariaDB / MySQL | Database management and storage. |
+| Mosquitto | MQTT message broker. |
+| Paho MQTT | Python MQTT communication. |
+| Arduino IDE | Uploading the ESP32 firmware. |
+| Composer | PHP dependency management. |
+| Git | Source code version control. |
 
-Instead, follow the instructions that are detailed in [config/env.example.php](config/env.example.php)
+### Python Libraries
 
-## Project Structure
+The refrigerator monitoring controller uses the following dependencies:
 
-Here's how everything is organized:
+- `paho-mqtt` – Connects the Python controller to Mosquitto.
+- `mysql-connector-python` – Communicates with the MariaDB database.
+- `python-dotenv` – Loads environment variables from the refrigerator configuration file.
 
-```plaintext
-slim-mvc/
-├── app/
-│   ├── Controllers/    # Your controllers live here
-│   ├── Domain/         # Domain logic and business rules
-│   │   ├── Models/     # Data models and entities
-│   │   └── Services/   # Business logic services
-│   ├── Helpers/        # Utility classes and helpers
-│   ├── Middleware/     # Custom middleware
-│   ├── Routes/         # Route definitions (web & API)
-│   └── Views/          # Your view templates
-├── config/             # Configuration files and bootstrap
-├── data/               # Database files, uploads, etc.
-├── docker/             # Docker configuration files
-│   ├── apache.conf     # Apache virtual host config
-│   └── init-db/        # Database initialization scripts
-├── docs/               # Documentation
-├── public/             # Web-accessible files
-│   ├── assets/         # Static assets (CSS, JS, images)
-│   │   ├── css/        # Stylesheets
-│   │   └── js/         # JavaScript files
-│   ├── index.php       # Application entry point
-│   └── .htaccess       # Apache rewrite rules
-├── var/                # Runtime files
-│   └── logs/           # Application logs
-├── vendor/             # Composer dependencies
-├── Dockerfile          # Docker image definition
-└── docker-compose.yml  # Docker services configuration
-```
+The RFID scanner also uses Python serial communication and HTTP requests to communicate with the Chafon reader and PHP backend.
 
-## Quick Development Tips
+## 4. System Architecture
 
-### Adding Routes
+The project follows a client-server architecture with several connected IoT components.
 
-Routes are defined in the `app/Routes/` directory. Check out the existing route files to see how it's done.
+1. **Physical Devices:** ESP32, DHT11 sensors, RFID reader, RFID tags, barcode scanner, and cooling fan.
+2. **Data Collection:** Python scripts extract RFID EPCs, while the ESP32 collects temperature and humidity readings.
+3. **Communication:** MQTT, Wi-Fi, USB serial communication, and HTTP requests transfer information between devices.
+4. **Processing and Storage:** The Raspberry Pi processes incoming information and stores relevant records in MariaDB.
+5. **Application:** The PHP Slim MVC application provides the checkout interface, customer portal, and refrigerator dashboard.
 
-### Creating Controllers
+### Main Communication Flows
 
-Controllers go in `app/Controllers/`. They should extend the base controller class and follow PSR-4 autoloading.
+**Refrigerator Monitoring:**
 
-### Views and Templates
+ESP32 → Wi-Fi → Mosquitto MQTT → Python Controller → MariaDB → PHP Dashboard
 
-Templates are stored in `app/Views/`. The template engine is already configured and ready to use.
+**RFID Self-Checkout:**
 
-### Configuration
+Chafon RFID Reader → Python Scanner → HTTP API → PHP Controller → MariaDB → JavaScript Checkout Interface
 
-App configuration lives in `config/`. Modify these files to customize your application settings.
+**Barcode Checkout:**
 
-### Logging
+USB Barcode Scanner → Checkout Interface → PHP Backend → MariaDB → Shopping Cart
 
-Logs are written to the `var/logs/` directory. Use the injected logger in your controllers to track what's happening.
+**Cooling Fan:**
 
-## Need Help?
+PHP Dashboard / Temperature Logic → Python Controller → Raspberry Pi GPIO → Motor Driver → Cooling Fan
 
-- Check out the [Slim documentation](https://www.slimframework.com/docs/v4/) for framework-specific questions.
-- Look at the example controllers and routes to see how everything fits together.
-- The code is pretty well commented, so don't hesitate to explore it well.
+## 5. Installation and Setup
 
-## Contributing
+The following instructions assume a Raspberry Pi running Raspberry Pi OS or another compatible Debian-based Linux distribution.
 
-Got ideas for improvements? Found a bug? Pull requests are welcome!
+### 5.1. Clone the Repository
 
-- [Issues](https://github.com/frostybee/slim-mvc/issues)
+Clone the project repository:
 
-## Acknowledgments
+    git clone [https://github.com/TegranTamrazyan/iot-project.git]
+    cd [iot-project]
 
-The application's bootstrap process and structure of this starter template is based on [slim4-skeleton](https://github.com/odan/slim4-skeleton) by [@odan](https://github.com/odan).  Many thanks to the original developers for their work!
+Replace the repository URL and folder name with the actual project information.
 
-## License
+Install PHP dependencies:
 
-This project is open-sourced under the MIT License. See the `LICENSE` file for the full details.
+    composer install
+
+This installs the packages listed in `composer.json` and generates the `vendor/` directory.
+
+### 5.2. Install Required Software
+
+Update the Raspberry Pi:
+
+    sudo apt update
+    sudo apt upgrade -y
+
+Install the required packages:
+
+    sudo apt install -y php php-cli php-mysql php-xml php-mbstring php-curl php-zip unzip git mariadb-server mosquitto mosquitto-clients python3 python3-venv python3-pip
+
+Make sure Composer is installed:
+
+    composer --version
+
+Check the installed software versions:
+
+    php -v
+    python3 --version
+    mysql --version
+    mosquitto -h
+
+### 5.3. Configure the Database
+
+Start MariaDB:
+
+    sudo systemctl enable mariadb
+    sudo systemctl start mariadb
+
+Open the MariaDB console:
+
+    sudo mariadb
+
+Create the project database if it does not already exist:
+
+    CREATE DATABASE iot;
+
+The project uses the existing `iot` database for refrigerator monitoring and related application data.
+
+Configure your database credentials in:
+
+    config/env.php
+
+Follow the instructions provided in:
+
+    config/env.example.php
+
+Make sure the database name, username, password, hostname, and port match your MariaDB configuration.
+
+**Refrigerator database schema**
+
+The refrigerator monitoring tables are defined in:
+
+    data/fridge_iot_schema.sql
+
+Import the schema into the existing database:
+
+    mariadb -u YOUR_DB_USER -p iot < data/fridge_iot_schema.sql
+
+The refrigerator monitoring schema includes:
+
+- `sensor_readings` – Stores temperature and humidity measurements.
+- `thresholds` – Stores temperature thresholds for Frig1 and Frig2.
+- `fan_state` – Stores the current fan state.
+
+The application also uses existing customer data and checkout-related tables. Follow `PHASE3_SETUP_README.md` for the complete checkout database setup and any required SQL migrations.
+
+**Important:** Do not overwrite existing customer records when applying database changes.
+
+### 5.4. Configure Mosquitto MQTT
+
+Mosquitto acts as the MQTT broker between the ESP32 and the Raspberry Pi Python controller.
+
+Enable and start the service:
+
+    sudo systemctl enable mosquitto
+    sudo systemctl start mosquitto
+
+Check its status:
+
+    sudo systemctl status mosquitto
+
+The default MQTT port is:
+
+    1883
+
+The ESP32 and Raspberry Pi must be connected to the same local network.
+
+Configure Mosquitto to accept connections from the local network if required. For a production deployment, configure MQTT authentication and appropriate network access restrictions.
+
+**Test MQTT communication**
+
+Open two terminal windows.
+
+Terminal 1 – Subscribe to a test topic:
+
+    mosquitto_sub -h localhost -t test/fridge
+
+Terminal 2 – Publish a test message:
+
+    mosquitto_pub -h localhost -t test/fridge -m "Hello from Raspberry Pi"
+
+If the first terminal displays the message, the broker is successfully communicating.
+
+### 5.5. Configure the ESP32
+
+Open the ESP32 sketch using Arduino IDE:
+
+    scripts/fridge_iot/esp32/fridge_sensor.ino
+
+Configure the following values in the sketch:
+
+- Wi-Fi SSID and password.
+- Raspberry Pi IP address.
+- MQTT broker port (`1883`).
+- DHT11 GPIO connections.
+
+The ESP32 must connect to the same local network as the Raspberry Pi.
+
+The firmware publishes sensor information to the following MQTT topics:
+
+    Frig1
+    Frig2
+
+Each message contains the corresponding refrigerator sensor readings in JSON format.
+
+Example:
+
+    {
+        "temperature": 4.5,
+        "humidity": 65
+    }
+
+Upload the sketch to the ESP32 using Arduino IDE.
+
+### 5.6. Configure the Refrigerator Python Controller
+
+Navigate to the refrigerator monitoring directory:
+
+    cd scripts/fridge_iot
+
+Create a Python virtual environment:
+
+    python3 -m venv .venv
+
+Activate it:
+
+    source .venv/bin/activate
+
+Install the dependencies:
+
+    python -m pip install -r requirements.txt
+
+The `requirements.txt` file contains:
+
+    paho-mqtt>=2.0,<3.0
+    mysql-connector-python>=8.0
+    python-dotenv>=1.0
+
+Configure the private environment file:
+
+    scripts/fridge_iot/.env
+
+The file must contain the database connection details and other settings required by the controller. Use the same database credentials configured in `config/env.php`.
+
+Do not commit this file to Git.
+
+Start the controller:
+
+    python controller.py
+
+The controller connects to Mosquitto, receives sensor readings, processes the measurements, stores readings in MariaDB, and manages the fan-control logic.
+
+### 5.7. Configure the RFID Scanner
+
+The Chafon CF600 reader communicates with the Raspberry Pi through USB serial communication.
+
+Connect the reader and check its assigned serial port:
+
+    ls /dev/ttyUSB*
+
+The scanner normally uses:
+
+    /dev/ttyUSB0
+
+The RFID Python scripts are located in:
+
+    scripts/self_checkout/
+
+Install the Python dependencies required by the RFID scanner in its virtual environment. These include the serial communication and HTTP client libraries used by the scanner.
+
+The scanner requires a shared secret key to authenticate requests sent to the PHP application.
+
+Configure the same `CHECKOUT_SCAN_KEY` value for both the PHP application and Python scanner.
+
+For example, generate a random key:
+
+    python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+
+Configure the key in your private application environment and in the scanner's environment.
+
+Start the PHP server with the configured key available to the PHP process:
+
+    export CHECKOUT_SCAN_KEY='YOUR_LONG_RANDOM_SCANNER_SECRET'
+
+The scanner sends detected EPCs to:
+
+    POST /rfid/scan
+
+The PHP backend determines whether the active scanner mode is checkout or product registration.
+
+**Scanner modes:**
+
+- `checkout` – Adds registered RFID products to the shopping cart.
+- `product` – Associates scanned EPCs with the selected product.
+- `idle` – No active scanning operation.
+
+The active mode is managed by the PHP application. The Python scanner continuously sends detected EPCs to the same API endpoint.
+
+See `PHASE3_SETUP_README.md` for the complete scanner configuration and authentication instructions.
+
+### 5.8. Configure the Barcode Scanner
+
+Connect the USB barcode scanner to the checkout computer.
+
+Most USB barcode scanners operate as keyboard-emulation devices, meaning scanned UPC values are entered into the active input field.
+
+Make sure the checkout page's barcode input is focused before scanning.
+
+The backend uses the scanned UPC to identify the corresponding product.
+
+## 6. Running the Web Application
+
+Navigate to the project root:
+
+    cd YOUR_PROJECT_FOLDER
+
+Make sure the database is running:
+
+    sudo systemctl start mariadb
+
+Make sure Mosquitto is running:
+
+    sudo systemctl start mosquitto
+
+Configure the scanner authentication key in the terminal:
+
+    export CHECKOUT_SCAN_KEY='YOUR_LONG_RANDOM_SCANNER_SECRET'
+
+Start the PHP development server:
+
+    php -S 0.0.0.0:8080 -t public
+
+The application is now accessible locally at:
+
+    http://localhost:8080
+
+To access it from another device on the same network, use:
+
+    http://YOUR_RASPBERRY_PI_IP:8080
+
+### Available Application Routes
+
+| Route | Description |
+|---|---|
+| `/checkout` | Self-checkout cart and RFID/barcode scanning. |
+| `/checkout/confirm` | Purchase review, membership, and simulated payment. |
+| `/adding` | Customer registration. |
+| `/login` | Customer login. |
+| `/account` | Customer membership, loyalty points, receipts, spending totals, and item price history. |
+| `/fridge-dashboard` | Existing refrigerator monitoring dashboard. |
+
+## 7. Project Structure
+
+The project follows an MVC architecture and separates the web application, IoT scripts, configuration, and database files.
+
+    iot-project/
+    │
+    ├── app/
+    │   ├── Controllers/
+    │   │   └── FridgeDashboard/
+    │   ├── Domain/
+    │   │   ├── Models/
+    │   │   └── Services/
+    │   ├── Helpers/
+    │   ├── Middleware/
+    │   ├── Routes/
+    │   └── Views/
+    │       ├── checkout/
+    │       ├── customer/
+    │       └── fridge_dashboard/
+    │
+    ├── config/
+    │   ├── env.example.php
+    │   └── env.php
+    │
+    ├── data/
+    │   └── fridge_iot_schema.sql
+    │
+    ├── docs/
+    │   └── fridge_iot_setup.md
+    │
+    ├── public/
+    │   ├── assets/
+    │   │   ├── css/
+    │   │   └── js/
+    │   └── index.php
+    │
+    ├── scripts/
+    │   ├── fridge_iot/
+    │   │   ├── controller.py
+    │   │   ├── config.py
+    │   │   ├── database.py
+    │   │   ├── email_handler.py
+    │   │   ├── fan_control.py
+    │   │   ├── requirements.txt
+    │   │   ├── .env
+    │   │   └── esp32/
+    │   │       └── fridge_sensor.ino
+    │   │
+    │   └── self_checkout/
+    │       ├── chafon_reader.py
+    │       └── scan_client.py
+    │
+    ├── var/
+    │   └── logs/
+    │
+    ├── vendor/
+    │
+    ├── composer.json
+    ├── composer.lock
+    └── README.md
+
+*Note: Some directories and files may vary depending on the latest project version.*
+
+## 8. Important Configuration Files
+
+| File | Purpose |
+|---|---|
+| `config/env.php` | Main PHP application and database configuration. |
+| `config/env.example.php` | Example application configuration. |
+| `scripts/fridge_iot/.env` | Private refrigerator controller configuration. |
+| `scripts/fridge_iot/requirements.txt` | Python refrigerator dependencies. |
+| `scripts/fridge_iot/esp32/fridge_sensor.ino` | ESP32 firmware. |
+| `data/fridge_iot_schema.sql` | Refrigerator database schema. |
+| `PHASE3_SETUP_README.md` | Detailed checkout installation and RFID configuration instructions. |
+| `docs/fridge_iot_setup.md` | Refrigerator monitoring setup instructions. |
+
+Private configuration files must not be committed to the repository.
+
+## 9. Troubleshooting
+
+### Mosquitto is not running
+
+Check the service:
+
+    sudo systemctl status mosquitto
+
+Restart it:
+
+    sudo systemctl restart mosquitto
+
+### ESP32 is not sending sensor readings
+
+- Verify the Wi-Fi credentials.
+- Verify the Raspberry Pi IP address in the ESP32 sketch.
+- Make sure Mosquitto is running.
+- Verify that the ESP32 and Raspberry Pi are on the same network.
+- Check that the MQTT topics match the Python controller subscriptions.
+
+### Python dependencies cannot be installed
+
+Make sure the virtual environment is activated:
+
+    source .venv/bin/activate
+
+Check internet connectivity:
+
+    ping -c 4 1.1.1.1
+
+Then retry:
+
+    python -m pip install -r requirements.txt
+
+### RFID reader is not detected
+
+Check the USB serial connection:
+
+    ls /dev/ttyUSB*
+
+Verify the port configured in the Python scanner and check the Raspberry Pi permissions.
+
+### RFID scans are not appearing in checkout
+
+- Verify that the Python RFID scanner is running.
+- Verify that `CHECKOUT_SCAN_KEY` matches between Python and PHP.
+- Make sure the checkout page has activated checkout mode.
+- Verify that the RFID EPC is registered in the database.
+- Check the PHP server output for errors.
+
+### Database connection problems
+
+- Make sure MariaDB is running.
+- Verify database credentials in `config/env.php`.
+- Verify the refrigerator controller credentials in `scripts/fridge_iot/.env`.
+- Make sure the required database tables exist.
+
+## 10. Security and Deployment Notes
+
+- Never commit database passwords, API keys, or scanner authentication keys.
+- Keep `config/env.php` and `scripts/fridge_iot/.env` private.
+- Use a strong random `CHECKOUT_SCAN_KEY`.
+- Use authenticated MQTT communication when deploying outside a trusted local network.
+- Do not expose the MariaDB service directly to the public internet.
+- Use HTTPS and a properly configured web server for production deployments.
+- The PHP built-in development server is intended for testing, not production hosting.
+
+## 11. Additional Documentation
+
+For more detailed instructions, consult:
+
+- `PHASE3_SETUP_README.md` – Self-checkout, database changes, RFID configuration, and installation.
+- `docs/fridge_iot_setup.md` – Refrigerator monitoring, ESP32, MQTT, and Python controller setup.
+- [Slim Framework Documentation](https://www.slimframework.com/docs/v4/)
+- [Mosquitto Documentation](https://mosquitto.org/documentation/)
+- [Arduino Documentation](https://docs.arduino.cc/)
+- [Bootstrap Documentation](https://getbootstrap.com/docs/)
 
 ---
 
-## Refrigerator IoT dashboard
+## License
 
-The refrigerator-monitoring additions are documented in [`docs/fridge_iot_setup.md`](docs/fridge_iot_setup.md).
-
-- Dashboard view: `app/Views/fridge_dashboard/`; dashboard controllers: `app/Controllers/FridgeDashboard/`; database connection/model: `app/Domain/Models/FridgeDashboardModel.php`. Public entry points remain in `public/fridge-dashboard/` (open `/fridge-dashboard/` on your web server).
-- Raspberry Pi MQTT/email/motor controller: `scripts/fridge_iot/controller.py`
-- ESP32 sketch: `scripts/fridge_iot/esp32/fridge_sensor.ino`
-- IoT database tables: `data/fridge_iot_schema.sql` (uses the existing `iot` database and does not modify `customers`)
-
-Configure `scripts/fridge_iot/.env` to match the database credentials in `config/env.php` before starting the Python controller.
-The database retains stock and product records for checkout validations; the teammate owns the interfaces to manage those records.
+This project uses the MIT-licensed Slim MVC starter template as its foundation. Refer to the repository's `LICENSE` file for licensing information and attribution.
