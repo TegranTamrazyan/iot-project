@@ -7,6 +7,7 @@
 - `database.py` — saves readings and reads thresholds/fan state.
 - `email_handler.py` — sends alert emails and checks replies.
 - `fan_control.py` — controls the fan and synchronizes it with the dashboard.
+- `bluetooth_sensor.py` — receives Minew MSP01 data from Pareto Anywhere through MQTT and saves it to MariaDB.
 - `esp32/fridge_sensor.ino` — ESP32 code; open this in Arduino IDE, not Thonny.
 
 ## 1. Install Python packages
@@ -40,6 +41,11 @@ DB_NAME=iot
 DB_USER=YOUR_DATABASE_USER
 DB_PASSWORD=YOUR_DATABASE_PASSWORD
 
+BLE_MQTT_TOPIC=paretoanywhere/devices/#
+BLE_SENSOR_DEVICE_ID=c30000455da7
+BLE_SENSOR_DEVICE_ID_TYPE=3
+BLE_SAVE_INTERVAL_SECONDS=10
+
 SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
 IMAP_HOST=imap.gmail.com
@@ -65,6 +71,13 @@ Make sure MySQL/MariaDB and Mosquitto are running. The database named `iot` must
 
 The fridge tables are defined in `data/iot.sql`. For an existing `iot` database without `bluetooth_sensor_readings`, run that table's `CREATE TABLE` statement from `data/iot.sql` before starting `bluetooth_sensor.py`; it stores the Bluetooth temperature, humidity, and timestamp for the dashboard.
 
+The Bluetooth bridge reads `BLE_MQTT_TOPIC`,
+`BLE_SENSOR_DEVICE_ID`, `BLE_SENSOR_DEVICE_ID_TYPE`, and
+`BLE_SAVE_INTERVAL_SECONDS` from `.env`. Replace
+`BLE_SENSOR_DEVICE_ID` with the Minew MSP01's `deviceId` reported by Pareto
+Anywhere if it differs from the default. If Pareto Anywhere reports a
+different `deviceIdType`, replace `BLE_SENSOR_DEVICE_ID_TYPE` as well.
+
 ## 4. Upload the ESP32 code
 
 Open `esp32/fridge_sensor.ino` in Arduino IDE. Install the `PubSubClient`, `ArduinoJson`, `DHT sensor library`, and `Adafruit Unified Sensor` libraries. Set the Wi-Fi credentials and Raspberry Pi IP address in the sketch, select the ESP32 board and port, then upload it.
@@ -80,3 +93,15 @@ python3 controller.py
 You can also open `controller.py` in Thonny and press **Run**. Keep `SIMULATE_MOTOR=1` until the motor driver and GPIO wiring have been checked.
 
 The controller receives readings on MQTT topics `Frig1` and `Frig2`, saves them to MySQL, and publishes dashboard data to `store/Frig1/data`, `store/Frig2/data`, and `store/fan/status`.
+
+## 6. Run the Minew MSP01 Bluetooth bridge
+
+Make sure Pareto Anywhere is receiving Bluetooth advertisements from the Minew MSP01 and publishing its device JSON to Mosquitto. Then start the bridge from this folder:
+
+```bash
+python3 bluetooth_sensor.py
+```
+
+The bridge subscribes to `BLE_MQTT_TOPIC`, filters messages for
+`BLE_SENSOR_DEVICE_ID` and `BLE_SENSOR_DEVICE_ID_TYPE`, and saves matching
+temperature and humidity readings to `bluetooth_sensor_readings` in MariaDB.

@@ -5,11 +5,16 @@ import time
 import mysql.connector
 import paho.mqtt.client as mqtt
 
-from config import DB_CONFIG, MQTT_HOST, MQTT_PORT
+from config import (
+    BLE_MQTT_TOPIC,
+    BLE_SAVE_INTERVAL_SECONDS,
+    BLE_SENSOR_DEVICE_ID,
+    BLE_SENSOR_DEVICE_ID_TYPE,
+    DB_CONFIG,
+    MQTT_HOST,
+    MQTT_PORT,
+)
 
-# Your BLE sensor information
-device_id = "c30000455da7"
-device_id_type = 3
 last_saved_time = 0
 
 # Connect to MySQL
@@ -25,9 +30,9 @@ def on_connect(client, userdata, flags, rc):
         print("Connected to MQTT broker!")
 
         # Listen to Pareto Anywhere device messages
-        client.subscribe("paretoanywhere/devices/#")
+        client.subscribe(BLE_MQTT_TOPIC)
 
-        print("Waiting for your device's information...")
+        print(f"Waiting for Minew MSP01 device ID: {BLE_SENSOR_DEVICE_ID}")
 
     else:
         print("Connection failed:", rc)
@@ -41,8 +46,8 @@ def on_message(client, userdata, message):
         data = json.loads(message.payload.decode("utf-8"))
 
         # Check if this message belongs to your device
-        if (str(data.get("deviceId", "")).lower() == device_id.lower()
-                and data.get("deviceIdType") == device_id_type):
+        if (str(data.get("deviceId", "")).lower() == BLE_SENSOR_DEVICE_ID.lower()
+                and data.get("deviceIdType") == BLE_SENSOR_DEVICE_ID_TYPE):
 
             
             temperature = data.get("temperature")
@@ -58,7 +63,7 @@ def on_message(client, userdata, message):
 
             current_time = time.time()
 
-            if current_time - last_saved_time >= 10:
+            if current_time - last_saved_time >= BLE_SAVE_INTERVAL_SECONDS:
 
                 temperature = round(temperature, 2)
                 humidity = round(humidity, 2)

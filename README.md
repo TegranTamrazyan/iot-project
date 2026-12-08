@@ -28,7 +28,7 @@ The application includes:
 | Raspberry Pi | Hosts the web application, database, MQTT broker, and Python controllers. |
 | ESP32 | Collects refrigerator sensor readings and communicates with the MQTT broker. |
 | DHT11 Sensors (2) | Measure temperature and humidity in both refrigerators. |
-| Bluetooth Refrigerator Sensor | Provides additional refrigerator monitoring data. |
+| Minew MSP01 Bluetooth Sensor | Measures additional refrigerator temperature and humidity data through BLE. |
 | Chafon CF600 UHF RFID Reader | Reads RFID tags attached to products during checkout and product registration. |
 | Passive RFID Tags | Store unique EPC identifiers used to identify individual products. |
 | USB Barcode Scanner | Reads product UPC barcodes. |
@@ -44,6 +44,12 @@ The application includes:
 | Refrigerator 2 DHT11 | GPIO 27 |
 
 One ESP32 handles both refrigerators and publishes their sensor readings independently.
+
+**Minew MSP01 – Bluetooth Refrigerator Monitoring**
+
+The Minew MSP01 sends temperature and humidity readings over Bluetooth Low Energy (BLE). Pareto Anywhere acts as the BLE gateway and publishes the sensor information to Mosquitto using MQTT. No wired GPIO connection is required.
+
+The project stores the parsed Bluetooth readings separately from the two DHT11 readings and displays the latest Bluetooth temperature and humidity on the refrigerator dashboard.
 
 **Raspberry Pi – Cooling Fan**
 
@@ -75,6 +81,7 @@ Actual port assignments may vary depending on connected USB devices.
 | MariaDB / MySQL | Database management and storage. |
 | Mosquitto | MQTT message broker. |
 | Paho MQTT | Python MQTT communication. |
+| Pareto Anywhere | Receives BLE advertisements and publishes Minew MSP01 data to MQTT. |
 | Arduino IDE | Uploading the ESP32 firmware. |
 | Composer | PHP dependency management. |
 | Git | Source code version control. |
@@ -93,9 +100,9 @@ The RFID scanner also uses Python serial communication and HTTP requests to comm
 
 The project follows a client-server architecture with several connected IoT components.
 
-1. **Physical Devices:** ESP32, DHT11 sensors, RFID reader, RFID tags, barcode scanner, and cooling fan.
-2. **Data Collection:** Python scripts extract RFID EPCs, while the ESP32 collects temperature and humidity readings.
-3. **Communication:** MQTT, Wi-Fi, USB serial communication, and HTTP requests transfer information between devices.
+1. **Physical Devices:** ESP32, DHT11 sensors, Minew MSP01 Bluetooth sensor, RFID reader, RFID tags, barcode scanner, and cooling fan.
+2. **Data Collection:** Python scripts extract RFID EPCs, the ESP32 collects temperature and humidity readings, and the Minew MSP01 provides additional Bluetooth sensor readings through Pareto Anywhere.
+3. **Communication:** MQTT, Wi-Fi, BLE, USB serial communication, and HTTP requests transfer information between devices.
 4. **Processing and Storage:** The Raspberry Pi processes incoming information and stores relevant records in MariaDB.
 5. **Application:** The PHP Slim MVC application provides the checkout interface, customer portal, and refrigerator dashboard.
 
@@ -104,6 +111,10 @@ The project follows a client-server architecture with several connected IoT comp
 **Refrigerator Monitoring:**
 
 ESP32 → Wi-Fi → Mosquitto MQTT → Python Controller → MariaDB → PHP Dashboard
+
+**Bluetooth Refrigerator Monitoring:**
+
+Minew MSP01 → BLE → Pareto Anywhere → Mosquitto MQTT → Python BLE Bridge → MariaDB → PHP Dashboard
 
 **RFID Self-Checkout:**
 
@@ -198,6 +209,7 @@ Import the schema into the existing database:
 The refrigerator monitoring schema includes:
 
 - `sensor_readings` – Stores temperature and humidity measurements.
+- `bluetooth_sensor_readings` – Stores temperature and humidity measurements received from the Minew MSP01 through Pareto Anywhere.
 - `thresholds` – Stores temperature thresholds for Frig1 and Frig2.
 - `fan_state` – Stores the current fan state.
 
@@ -309,7 +321,28 @@ Start the controller:
 
 The controller connects to Mosquitto, receives sensor readings, processes the measurements, stores readings in MariaDB, and manages the fan-control logic.
 
-### 5.7. Configure the RFID Scanner
+### 5.7. Configure the Minew MSP01 Bluetooth Sensor
+
+Install and start Pareto Anywhere on the Raspberry Pi or on a system that can receive BLE advertisements from the Minew MSP01.
+
+Configure Pareto Anywhere to publish Minew MSP01 device information to the Mosquitto broker. The Python bridge listens for Pareto Anywhere device messages on:
+
+    paretoanywhere/devices/#
+
+Start the Bluetooth sensor bridge from the refrigerator scripts directory:
+
+    python bluetooth_sensor.py
+
+If the physical Minew MSP01 has a different device ID, set
+`BLE_SENSOR_DEVICE_ID` in `scripts/fridge_iot/.env` to the sensor's Pareto
+Anywhere `deviceId`. Also set `BLE_SENSOR_DEVICE_ID_TYPE` if Pareto reports a
+different device ID type.
+
+The bridge filters MQTT messages for the configured Minew MSP01 device ID and device ID type. Matching messages must contain `temperature` and `relativeHumidity` values. Valid readings are stored in the `bluetooth_sensor_readings` table and can then be retrieved by the PHP refrigerator dashboard.
+
+The sensor ID, MQTT topic, database, and save interval may vary with the physical setup. Update the private refrigerator Python configuration before deployment.
+
+### 5.8. Configure the RFID Scanner
 
 The Chafon CF600 reader communicates with the Raspberry Pi through USB serial communication.
 
@@ -357,7 +390,7 @@ The active mode is managed by the PHP application. The Python scanner continuous
 
 See `PHASE3_SETUP_README.md` for the complete scanner configuration and authentication instructions.
 
-### 5.8. Configure the Barcode Scanner
+### 5.9. Configure the Barcode Scanner
 
 Connect the USB barcode scanner to the checkout computer.
 
@@ -449,6 +482,7 @@ The project follows an MVC architecture and separates the web application, IoT s
     │   │   ├── controller.py
     │   │   ├── config.py
     │   │   ├── database.py
+    │   │   ├── bluetooth_sensor.py
     │   │   ├── email_handler.py
     │   │   ├── fan_control.py
     │   │   ├── requirements.txt
@@ -505,6 +539,15 @@ Restart it:
 - Make sure Mosquitto is running.
 - Verify that the ESP32 and Raspberry Pi are on the same network.
 - Check that the MQTT topics match the Python controller subscriptions.
+
+### Minew MSP01 readings are not appearing
+
+- Verify that the Minew MSP01 is powered and within BLE range.
+- Verify that Pareto Anywhere is receiving the MSP01 advertisements.
+- Make sure Pareto Anywhere is publishing device messages to the Mosquitto broker.
+- Verify that the `paretoanywhere/devices/#` topic is subscribed by `bluetooth_sensor.py`.
+- Verify that the configured Minew MSP01 device ID matches the sensor's MQTT `deviceId`.
+- Make sure `bluetooth_sensor_readings` exists in the `iot` database.
 
 ### Python dependencies cannot be installed
 

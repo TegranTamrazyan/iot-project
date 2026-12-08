@@ -17,6 +17,12 @@ MQTT_HOST = os.getenv("MQTT_HOST", "127.0.0.1")
 MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
 MQTT_CLIENT_ID = os.getenv("MQTT_CLIENT_ID", "fridge-pi-controller")
 
+# Minew MSP01 / Pareto Anywhere MQTT settings.
+BLE_MQTT_TOPIC = os.getenv("BLE_MQTT_TOPIC", "paretoanywhere/devices/#")
+BLE_SENSOR_DEVICE_ID = os.getenv("BLE_SENSOR_DEVICE_ID", "c30000455da7")
+BLE_SENSOR_DEVICE_ID_TYPE = int(os.getenv("BLE_SENSOR_DEVICE_ID_TYPE", "3"))
+BLE_SAVE_INTERVAL_SECONDS = int(os.getenv("BLE_SAVE_INTERVAL_SECONDS", "10"))
+
 # MySQL/MariaDB connection details.
 DB_CONFIG = {
     "host": os.getenv("DB_HOST", "127.0.0.1"),
